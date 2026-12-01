@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import WiringDiagram from "./WiringDiagram";
 import {
   ARTIFACT_LINKS,
   Catalog,
@@ -373,7 +374,9 @@ export function WiringPanel({ spec }: { spec: SupportedSpec | null }) {
       {!spec && <p className="muted">No wiring data is available.</p>}
       {spec && spec.connections.length === 0 && <p className="muted">No connections were declared.</p>}
       {spec && spec.connections.length > 0 && (
-        <div className="table-wrap">
+        <>
+          <WiringDiagram spec={spec} />
+          <div className="table-wrap" style={{ marginTop: "14px" }}>
           <table>
             <caption className="sr-only">Validated wiring connections</caption>
             <thead>
@@ -395,9 +398,10 @@ export function WiringPanel({ spec }: { spec: SupportedSpec | null }) {
                   </td>
                 </tr>
               ))}
-            </tbody>
-          </table>
-        </div>
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
   );
@@ -543,11 +547,12 @@ function InteractiveTaskItem({ children, ...props }: React.LiHTMLAttributes<HTML
 
 type GuideProps = {
   guide: string;
+  spec?: SupportedSpec | null;
   error: string;
   loading: boolean;
 };
 
-export function GuidePanel({ guide, error, loading }: GuideProps) {
+export function GuidePanel({ guide, spec, error, loading }: GuideProps) {
   return (
     <section className="panel" aria-labelledby="guide-heading">
       <div className="panel-heading">
@@ -564,6 +569,19 @@ export function GuidePanel({ guide, error, loading }: GuideProps) {
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
+              pre: ({ children, ...props }) => {
+                const firstChild = React.Children.toArray(children)[0];
+                if (
+                  React.isValidElement(firstChild) &&
+                  typeof (firstChild.props as any)?.className === "string" &&
+                  (firstChild.props as any).className.includes("language-mermaid") &&
+                  spec &&
+                  spec.connections.length > 0
+                ) {
+                  return <WiringDiagram spec={spec} />;
+                }
+                return <pre {...props}>{children}</pre>;
+              },
               ul: ({ node, className, children, ...props }) => {
                 const isTaskList =
                   className?.includes("contains-task-list") ||

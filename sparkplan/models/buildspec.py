@@ -106,6 +106,16 @@ class Behavior(_Strict):
     display_lines: list[DisplayLine] = Field(default_factory=list)
 
 
+EnclosureStyle = Literal[
+    "auto",
+    "standard_box",
+    "desk_console",
+    "wall_mount",
+    "vented_chassis",
+    "compact_pod",
+]
+
+
 class SupportedBuild(_Strict):
     """A supported build.
 
@@ -119,6 +129,7 @@ class SupportedBuild(_Strict):
     status: Literal["ok"] = "ok"
     title: str = Field(min_length=1, max_length=200)
     summary: str = Field(min_length=1, max_length=2000)
+    enclosure_style: EnclosureStyle = "auto"
     parts: list[PartRef] = Field(min_length=1)
     connections: list[Connection] = Field(default_factory=list)
     layout: list[LayoutHint] = Field(default_factory=list)

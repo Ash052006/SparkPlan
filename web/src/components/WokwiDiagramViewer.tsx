@@ -259,10 +259,34 @@ export default function WokwiDiagramViewer({ diagram }: Props) {
 
   const { partBoxes } = computeLayout(diagram.parts, dims.width, dims.height);
 
-  // Build a map of instance centre points for wire routing
-  const centres = new Map<string, { cx: number; cy: number }>();
-  for (const [id, box] of partBoxes) {
-    centres.set(id, { cx: box.x + box.w / 2, cy: box.y + box.h / 2 });
+  // Build distributed per-pin anchor points around each part box so wires never stack at center
+  const pinsByInst = new Map<string, string[]>();
+  for (const conn of diagram.connections) {
+    const f = parsePinRef(conn[0]);
+    const t = parsePinRef(conn[1]);
+    if (!pinsByInst.has(f.instanceId)) pinsByInst.set(f.instanceId, []);
+    if (!pinsByInst.has(t.instanceId)) pinsByInst.set(t.instanceId, []);
+    if (!pinsByInst.get(f.instanceId)!.includes(f.pin)) pinsByInst.get(f.instanceId)!.push(f.pin);
+    if (!pinsByInst.get(t.instanceId)!.includes(t.pin)) pinsByInst.get(t.instanceId)!.push(t.pin);
+  }
+
+  function pinPoint(instanceId: string, pin: string, isFrom: boolean, otherId: string) {
+    const box = partBoxes.get(instanceId);
+    const other = partBoxes.get(otherId);
+    if (!box) return null;
+    const list = pinsByInst.get(instanceId) ?? [];
+    const idx = Math.max(0, list.indexOf(pin));
+    const count = Math.max(1, list.length);
+    const frac = count === 1 ? 0.5 : (idx + 0.5) / count;
+    const goHorizontal = other
+      ? Math.abs(other.x - box.x) >= Math.abs(other.y - box.y)
+      : isFrom;
+    if (goHorizontal) {
+      const sideX = other && other.x < box.x ? box.x : box.x + box.w;
+      return { cx: sideX, cy: box.y + 8 + frac * Math.max(8, box.h - 16) };
+    }
+    const sideY = other && other.y < box.y ? box.y : box.y + box.h;
+    return { cx: box.x + 8 + frac * Math.max(8, box.w - 16), cy: sideY };
   }
 
   return (
@@ -288,16 +312,17 @@ export default function WokwiDiagramViewer({ diagram }: Props) {
           const from = parsePinRef(conn[0]);
           const to = parsePinRef(conn[1]);
           const color = conn[2] || "#aaa";
-          const fromCentre = centres.get(from.instanceId);
-          const toCentre = centres.get(to.instanceId);
+          const fromCentre = pinPoint(from.instanceId, from.pin, true, to.instanceId);
+          const toCentre = pinPoint(to.instanceId, to.pin, false, from.instanceId);
           if (!fromCentre || !toCentre) return null;
 
           const wireKey = `wire-${i}`;
           const isHovered =
             hovered === from.instanceId || hovered === to.instanceId;
 
-          // Mid-point elbow routing
-          const mx = (fromCentre.cx + toCentre.cx) / 2;
+          // Offset mid-point elbow per wire index so parallel nets stay visually distinct
+          const offset = (i - (diagram.connections.length - 1) / 2) * 6;
+          const mx = (fromCentre.cx + toCentre.cx) / 2 + offset;
 
           return (
             <g key={wireKey}>

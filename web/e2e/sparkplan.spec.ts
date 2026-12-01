@@ -105,6 +105,7 @@ test.describe("successful build", () => {
     await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
     await expect(page.getByText("DHT22 temperature and humidity sensor")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Wiring" })).toBeVisible();
+    await expect(page.getByRole("img", { name: /Interactive pin-to-pin wiring diagram/ })).toBeVisible();
     await expect(page.getByText("DHT22 sensor · DATA")).toBeVisible();
     const validationRegion = page.getByRole("region", { name: "Validation" });
     await expect(validationRegion.getByText("MOUNT_CLEARANCE")).toBeVisible();
@@ -129,6 +130,12 @@ test.describe("successful build", () => {
 
     const viewer = page.getByRole("img", { name: /Interactive 3D view/ });
     await expect(viewer).toBeVisible();
+    await expect(page.getByText("Desk Console (Sloped)")).toBeVisible();
+    await expect(page.getByText("92.8 × 50.5 × 22.8 mm")).toBeVisible();
+    await expect(page.getByRole("button", { name: "X-Ray", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await expect(page.locator(".viewer-error")).toHaveCount(0);
     await page.getByRole("button", { name: "Base", exact: true }).click();
     await expect(page.getByRole("button", { name: "Base", exact: true })).toHaveAttribute(

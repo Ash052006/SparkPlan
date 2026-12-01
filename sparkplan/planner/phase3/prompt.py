@@ -216,12 +216,11 @@ HARD RULES:
    Parts without those pins use declared pins; resistor_220r has only A and B and
    may connect in series between circuit nodes, including part-to-part.
    Actuators: board GPIO; led_5mm ANODE->GPIO, CATHODE->220r->GND. Do not omit
-   `layout` or `behaviors`. Emit the keys in this order so a cut-off response
-   still contains `layout`: parts, layout, behaviors, connections.
-6. Keep strings terse. The response must be COMPLETE within token budget: emit
-   the whole object rather than stopping early.
-7. Output exactly one JSON object of the form {{"build": <BuildSpec>}} and
-   NOTHING else - no prose, no code fences. <BuildSpec> is the union below.
+   `layout` or `behaviors`. Set `enclosure_style` if clear (desk_console,
+   wall_mount, vented_chassis, compact_pod, or auto). Order keys:
+   parts, layout, behaviors, connections.
+6. Keep strings terse; emit the complete object within token budget.
+7. Reply with one JSON object {{"build":<BuildSpec>}} only - no prose/fences.
 
 CATALOG (board + parts + capabilities, compact JSON; i_ma=[typical,peak] mA;
 pins name:role; v=supply volts; logic_v omitted when 3.3):

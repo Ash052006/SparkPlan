@@ -71,6 +71,9 @@ _DOWNLOADS: Final[dict[str, _Download]] = {
     "base.stl": _Download("base_stl", "model/stl", "base.stl", "base.stl"),
     "lid.stl": _Download("lid_stl", "model/stl", "lid.stl", "lid.stl"),
     "assembled.stl": _Download("assembled_stl", "model/stl", "assembled.stl", "assembled.stl"),
+    "geometry_report.json": _Download(
+        "geometry_report", "application/json", "geometry_report.json", "geometry_report.json"
+    ),
     "sketch.ino": _Download(
         "sketch",
         "text/plain; charset=utf-8",

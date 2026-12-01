@@ -57,14 +57,54 @@ export type Connection = {
   note?: string;
 };
 
+export type EnclosureStyle =
+  | "auto"
+  | "standard_box"
+  | "desk_console"
+  | "wall_mount"
+  | "vented_chassis"
+  | "compact_pod";
+
 export type SupportedSpec = {
   status: "ok";
   title: string;
   summary: string;
+  enclosure_style?: EnclosureStyle;
   parts: SpecPart[];
   connections: Connection[];
   layout?: { part_id: string; mount: string; note?: string }[];
   behaviors?: { name: string; description?: string }[];
+};
+
+export type GeometryPackedPart = {
+  instance_id: string;
+  part_id: string;
+  mount: string;
+  x_mm: number;
+  y_mm: number;
+  z_mm: number;
+  size_x_mm: number;
+  size_y_mm: number;
+  size_z_mm: number;
+  rotation_deg?: number;
+  wall?: string | null;
+  heat_source?: boolean;
+};
+
+export type GeometryReport = {
+  ok: boolean;
+  engine?: string | null;
+  layout?: {
+    enclosure_style?: EnclosureStyle;
+    inner_mm: [number, number, number];
+    outer_mm: [number, number, number];
+    parts: GeometryPackedPart[];
+    config?: {
+      wall_mm?: number;
+      floor_mm?: number;
+      lid_mm?: number;
+    };
+  } | null;
 };
 
 export type CatalogPart = {
@@ -136,7 +176,9 @@ export type ArtifactName =
   | "simulation_log"
   | "simulation_screenshot"
   | "simulation_project"
-  | "guide";
+  | "guide"
+  | "gerbers"
+  | "geometry_report";
 
 export type ArtifactLink = {
   name: ArtifactName;
