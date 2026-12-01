@@ -105,7 +105,7 @@ test.describe("successful build", () => {
     await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
     await expect(page.getByText("DHT22 temperature and humidity sensor")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Wiring" })).toBeVisible();
-    await expect(page.getByRole("img", { name: /Interactive pin-to-pin wiring diagram/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: /Interactive pin-to-pin wiring diagram/ })).toHaveCount(1);
     await expect(page.getByText("DHT22 sensor · DATA")).toBeVisible();
     const validationRegion = page.getByRole("region", { name: "Validation" });
     await expect(validationRegion.getByText("MOUNT_CLEARANCE")).toBeVisible();

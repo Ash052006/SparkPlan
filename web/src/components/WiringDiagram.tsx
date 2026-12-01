@@ -415,11 +415,6 @@ export default function WiringDiagram({ spec }: Props) {
             {meta.label}
           </span>
         ))}
-        <span className="wiring-hover-readout">
-          {activeConnection
-            ? `${activeConnection.from_instance}.${activeConnection.from_pin} → ${activeConnection.to_instance}.${activeConnection.to_pin} (${activeConnection.signal_role})`
-            : "Hover a wire or pin to inspect net"}
-        </span>
       </div>
 
       <svg
@@ -523,6 +518,7 @@ export default function WiringDiagram({ spec }: Props) {
               {/* Pin pads and labels */}
               {Array.from(mod.pins.values()).map((pin) => {
                 const isRight = pin.side === "right";
+                const isLightBody = mod.part.part_id.toLowerCase().includes("dht");
                 return (
                   <g key={pin.name}>
                     <rect
@@ -540,8 +536,8 @@ export default function WiringDiagram({ spec }: Props) {
                       y={pin.y + 3}
                       textAnchor={isRight ? "end" : "start"}
                       fontSize={8.5}
-                      fontWeight="600"
-                      fill="#e2e8f0"
+                      fontWeight="700"
+                      fill={isLightBody ? "#0f172a" : "#e2e8f0"}
                       fontFamily="monospace"
                     >
                       {pin.name}
@@ -553,6 +549,14 @@ export default function WiringDiagram({ spec }: Props) {
           );
         })}
       </svg>
+
+      <div className="wiring-hover-bar" aria-live="polite">
+        <span className="wiring-hover-readout">
+          {activeConnection
+            ? `${activeConnection.from_instance}.${activeConnection.from_pin} → ${activeConnection.to_instance}.${activeConnection.to_pin} (${activeConnection.signal_role})`
+            : "Hover a wire or module to inspect net connections"}
+        </span>
+      </div>
     </div>
   );
 }

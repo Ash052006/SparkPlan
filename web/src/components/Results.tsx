@@ -552,6 +552,46 @@ type GuideProps = {
   loading: boolean;
 };
 
+function BusTopologyCard({ spec }: { spec: SupportedSpec }) {
+  const board = spec.parts.find((p) => p.part_id.startsWith("esp32")) ?? spec.parts[0];
+  const peripherals = spec.parts.filter((p) => p.instance_id !== board?.instance_id);
+  return (
+    <div className="guide-topology-card" role="region" aria-label="System bus topology">
+      <div className="topology-root-node">
+        <span className="topology-badge">MCU</span>
+        <strong>{board?.label || board?.instance_id}</strong>
+      </div>
+      <div className="topology-branches">
+        {peripherals.map((part) => {
+          const nets = spec.connections.filter(
+            (c) =>
+              (c.from_instance === part.instance_id && c.to_instance === board?.instance_id) ||
+              (c.to_instance === part.instance_id && c.from_instance === board?.instance_id),
+          );
+          const summary = nets
+            .map((c) => {
+              const pPin =
+                c.from_instance === part.instance_id ? c.from_pin : c.to_pin;
+              const bPin =
+                c.from_instance === board?.instance_id ? c.from_pin : c.to_pin;
+              return `${pPin}→${bPin}`;
+            })
+            .join(" · ");
+          return (
+            <div key={part.instance_id} className="topology-leaf-node">
+              <div className="topology-leaf-title">
+                <code>{part.instance_id}</code>
+                <span>{part.label || part.part_id}</span>
+              </div>
+              {summary && <div className="topology-leaf-pins">{summary}</div>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function GuidePanel({ guide, spec, error, loading }: GuideProps) {
   return (
     <section className="panel" aria-labelledby="guide-heading">
@@ -578,7 +618,7 @@ export function GuidePanel({ guide, spec, error, loading }: GuideProps) {
                   spec &&
                   spec.connections.length > 0
                 ) {
-                  return <WiringDiagram spec={spec} />;
+                  return <BusTopologyCard spec={spec} />;
                 }
                 return <pre {...props}>{children}</pre>;
               },
