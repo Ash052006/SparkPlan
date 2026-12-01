@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Catalog,
+  GeometryReport,
   MAX_IDEA_LENGTH,
   RunResult,
   RunStageResult,
@@ -179,6 +180,22 @@ export default function App() {
           if (signal.aborted) return;
           updateTurn(turnId, { guide: text, guideError: "" });
         }),
+      });
+    }
+    if (result.artifacts.geometry_report) {
+      tasks.push({
+        label: "Geometry report",
+        promise: fetchArtifactJson<GeometryReport>(
+          result.run_id,
+          "geometry_report.json",
+          signal,
+        )
+          .then((payload) => {
+            if (!signal.aborted) updateTurn(turnId, { geometryReport: payload });
+          })
+          .catch(() => {
+            // Optional metadata for 3D viewer overlays
+          }),
       });
     }
     if (!catalog) {
@@ -549,6 +566,7 @@ export default function App() {
                                   baseUrl={artifactUrl(turn.run.run_id, "base.stl")}
                                   lidUrl={artifactUrl(turn.run.run_id, "lid.stl")}
                                   assembledUrl={assembledUrl}
+                                  geometryReport={turn.geometryReport}
                                   theme={theme}
                                 />
                               </section>
@@ -576,6 +594,7 @@ export default function App() {
 
                             <GuidePanel
                               guide={turn.guide}
+                              spec={turn.spec}
                               error={turn.guideError}
                               loading={turn.loadingArtifacts && !turn.guide}
                             />

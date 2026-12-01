@@ -1,4 +1,4 @@
-import { RunResult, SupportedSpec, Trace } from "../api";
+import { GeometryReport, RunResult, SupportedSpec, Trace } from "../api";
 import { WokwiDiagram } from "../components/WokwiDiagramViewer";
 
 export interface ChatTurn {
@@ -6,6 +6,7 @@ export interface ChatTurn {
   prompt: string;
   run: RunResult | null;
   spec: SupportedSpec | null;
+  geometryReport?: GeometryReport | null;
   trace: Trace | null;
   sketch: string;
   guide: string;

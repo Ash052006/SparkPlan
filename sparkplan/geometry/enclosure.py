@@ -25,6 +25,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from sparkplan.models.catalog import Mount
 
 Face = Literal["-x", "+x", "-y", "+y", "lid", "floor"]
+ResolvedEnclosureStyle = Literal[
+    "standard_box",
+    "desk_console",
+    "wall_mount",
+    "vented_chassis",
+    "compact_pod",
+]
 
 WALL_FACES: tuple[str, ...] = ("-x", "+x", "-y", "+y")
 WALL_FACE_ORDER: tuple[str, ...] = ("-y", "+y", "+x", "-x")
@@ -147,6 +154,7 @@ class EnclosureLayout(_Strict):
     """The complete deterministic plan for one enclosure."""
 
     config: EnclosureConfig
+    enclosure_style: ResolvedEnclosureStyle = "standard_box"
     inner_x_mm: float = Field(gt=0)
     inner_y_mm: float = Field(gt=0)
     inner_z_mm: float = Field(gt=0)

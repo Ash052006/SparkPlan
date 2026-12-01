@@ -23,6 +23,7 @@ from sparkplan.geometry.enclosure import (
     Opening,
     PackedPart,
     Post,
+    ResolvedEnclosureStyle,
 )
 from sparkplan.models.buildspec import SupportedBuild
 from sparkplan.models.catalog import (
@@ -1102,8 +1103,11 @@ def pack_enclosure(
         if item.part.heat_source:
             _vent_for(item, cfg, openings, posts, inner_x, inner_y, inner_z, issues)
 
+    resolved_style = _resolve_enclosure_style(spec, packed, inner_x, inner_y)
+
     layout = EnclosureLayout(
         config=cfg,
+        enclosure_style=resolved_style,
         inner_x_mm=inner_x,
         inner_y_mm=inner_y,
         inner_z_mm=inner_z,
@@ -1115,3 +1119,39 @@ def pack_enclosure(
         posts=posts,
     )
     return layout, issues
+
+
+def _resolve_enclosure_style(
+    spec: SupportedBuild,
+    packed: list[PackedPart],
+    inner_x: float,
+    inner_y: float,
+) -> ResolvedEnclosureStyle:
+    """Resolve the physical shell form factor from the spec or its parts."""
+    requested = getattr(spec, "enclosure_style", "auto")
+    if requested != "auto":
+        return requested  # type: ignore[return-value]
+
+    for part in packed:
+        pid = part.part_id.lower()
+        if part.mount in (Mount.LID, Mount.WALL) and (
+            "oled" in pid or "lcd" in pid or "encoder" in pid or "button" in pid
+        ):
+            return "desk_console"
+
+    for part in packed:
+        pid = part.part_id.lower()
+        if part.mount is Mount.WALL and (
+            "pir" in pid or "sr04" in pid or "ultrasonic" in pid or "reed" in pid
+        ):
+            return "wall_mount"
+
+    for part in packed:
+        pid = part.part_id.lower()
+        if part.heat_source or "relay" in pid or "servo" in pid or "buzzer" in pid:
+            return "vented_chassis"
+
+    if len(packed) <= 3 and inner_x >= 28.0 and inner_y >= 28.0:
+        return "compact_pod"
+
+    return "standard_box"

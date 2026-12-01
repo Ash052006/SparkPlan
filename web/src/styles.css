@@ -3861,6 +3861,131 @@ code {
   }
 }
 
+/* =============================================================================
+   Phase 12: Dynamic 3D Metadata Strip & Pin-to-Pin Wiring Diagram
+   ============================================================================= */
+
+.viewer-meta-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.viewer-style-pill,
+.viewer-dim-pill,
+.viewer-parts-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 650;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.viewer-style-pill {
+  border-color: color-mix(in srgb, var(--primary) 40%, transparent);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+
+.viewer-dim-pill {
+  font-family: var(--font-mono, monospace);
+}
+
+.viewer-parts-count {
+  color: var(--text-muted);
+}
+
+.viewer-part-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  font-size: 0.78rem;
+}
+
+.viewer-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.viewer-legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.wiring-svg-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  padding: 12px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.wiring-svg-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.wiring-legend-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wiring-legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.wiring-hover-readout {
+  margin-left: auto;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.74rem;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.wiring-svg-canvas {
+  width: 100%;
+  height: auto;
+  max-height: 440px;
+  display: block;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 65%, transparent);
+}
+
+@media (max-width: 680px) {
+  .wiring-hover-readout {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -51,9 +51,18 @@ def _to_mesh(shape: cq.Shape, tol: float) -> Mesh:
     )
 
 
-def _rounded_box(x: float, y: float, z: float, cfg: EnclosureConfig) -> cq.Workplane:
+def _corner_radius(layout: EnclosureLayout) -> float:
+    cfg = layout.config
+    if layout.enclosure_style == "compact_pod":
+        return min(6.8, max(cfg.corner_radius_mm, min(layout.outer_x_mm, layout.outer_y_mm) * 0.16))
+    return cfg.corner_radius_mm
+
+
+def _rounded_box(
+    x: float, y: float, z: float, cfg: EnclosureConfig, radius: float | None = None
+) -> cq.Workplane:
     box = cq.Workplane("XY").box(x, y, z, centered=(False, False, False))
-    r = cfg.corner_radius_mm
+    r = cfg.corner_radius_mm if radius is None else radius
     if r > 0.0 and 2.0 * r + 0.2 < min(x, y):
         box = box.edges("|Z").fillet(r)
     return box
@@ -97,21 +106,29 @@ def _cut_floor(solid: cq.Workplane, o: Opening, cfg: EnclosureConfig) -> cq.Work
     return solid.cut(_cut_shape(wp, o).extrude(-(cfg.floor_mm + _OVER)))
 
 
-def _cut_lid_plate(solid: cq.Workplane, o: Opening, cfg: EnclosureConfig) -> cq.Workplane:
-    """Lid-frame cut: plate spans 0..lid_mm, cut straight through it."""
-    wp = cq.Workplane("XY", origin=(cfg.wall_mm + o.cx_mm, cfg.wall_mm + o.cy_mm, cfg.lid_mm / 2.0))
-    return solid.cut(_cut_shape(wp, o).extrude(cfg.lid_mm / 2.0 + _OVER, both=True))
+def _cut_lid_plate(
+    solid: cq.Workplane, o: Opening, cfg: EnclosureConfig, top_z: float | None = None
+) -> cq.Workplane:
+    """Lid-frame cut: cut straight through plate (and any raised lid wedge)."""
+    max_z = cfg.lid_mm if top_z is None else top_z
+    wp = cq.Workplane("XY", origin=(cfg.wall_mm + o.cx_mm, cfg.wall_mm + o.cy_mm, -_OVER))
+    return solid.cut(_cut_shape(wp, o).extrude(max_z + 2.0 * _OVER))
 
 
 def _cut_opening(
-    solid: cq.Workplane, o: Opening, cfg: EnclosureConfig, layout: EnclosureLayout
+    solid: cq.Workplane,
+    o: Opening,
+    cfg: EnclosureConfig,
+    layout: EnclosureLayout,
+    *,
+    lid_top_z: float | None = None,
 ) -> cq.Workplane:
     if o.face in ("-x", "+x", "-y", "+y"):
         return _cut_wall(solid, o, cfg, layout)
     if o.face == "floor":
         return _cut_floor(solid, o, cfg)
     if o.face == "lid":
-        return _cut_lid_plate(solid, o, cfg)
+        return _cut_lid_plate(solid, o, cfg, top_z=lid_top_z)
     raise ValueError(f"unknown face {o.face}")
 
 
@@ -138,11 +155,16 @@ def _vent_slots(o: Opening, cfg: EnclosureConfig) -> list[tuple[float, float, fl
 
 
 def _cut_vent(
-    solid: cq.Workplane, o: Opening, cfg: EnclosureConfig, layout: EnclosureLayout
+    solid: cq.Workplane,
+    o: Opening,
+    cfg: EnclosureConfig,
+    layout: EnclosureLayout,
+    *,
+    lid_top_z: float | None = None,
 ) -> cq.Workplane:
     for cx, cy, w, h in _vent_slots(o, cfg):
         slot_op = Opening(kind="vent", face=o.face, cx_mm=cx, cy_mm=cy, width_mm=w, height_mm=h)
-        solid = _cut_opening(solid, slot_op, cfg, layout)
+        solid = _cut_opening(solid, slot_op, cfg, layout, lid_top_z=lid_top_z)
     return solid
 
 
@@ -288,12 +310,67 @@ def _all_holes(layout: EnclosureLayout) -> list[FaceHole]:
     return [h for part in layout.parts for h in part.standoff_holes]
 
 
+def _style_base_features(
+    solid: cq.Workplane, layout: EnclosureLayout, total_z: float, corner_r: float
+) -> cq.Workplane:
+    """Apply style-specific external form features that stay clear of cavity/openings."""
+    cfg = layout.config
+    style = layout.enclosure_style
+    ox, oy = layout.outer_x_mm, layout.outer_y_mm
+
+    if style == "desk_console":
+        # Ergonomic stepped desktop plinth along the floor (below wall cutouts)
+        plinth = cq.Workplane("XY", origin=(-2.0, -4.5, 0.0)).box(
+            ox + 4.0, oy + 6.5, cfg.floor_mm, centered=(False, False, False)
+        )
+        plinth = plinth.edges("|Z").fillet(min(4.0, corner_r + 1.0))
+        solid = solid.union(plinth)
+    elif style == "wall_mount":
+        # Top/bottom (-y/+y) external M3 mounting flanges flush with the floor
+        tab_w = min(18.0, ox * 0.45)
+        tab_d = 9.0
+        tab_h = cfg.floor_mm
+        cx = ox / 2.0
+        for y0, hole_y in ((-tab_d, -tab_d / 2.0), (oy, oy + tab_d / 2.0)):
+            ear = cq.Workplane("XY", origin=(cx - tab_w / 2.0, y0, 0.0)).box(
+                tab_w, tab_d + 2.0 if y0 < 0 else tab_d + 2.0, tab_h, centered=(False, False, False)
+            )
+            if y0 >= 0:
+                ear = cq.Workplane("XY", origin=(cx - tab_w / 2.0, oy - 2.0, 0.0)).box(
+                    tab_w, tab_d + 2.0, tab_h, centered=(False, False, False)
+                )
+            ear = ear.edges("|Z").fillet(3.5)
+            solid = solid.union(ear)
+            bore = (
+                cq.Workplane("XY", origin=(cx, hole_y, -_BORE_OVER))
+                .circle(1.7)
+                .extrude(tab_h + 2.0 * _BORE_OVER)
+            )
+            solid = solid.cut(bore)
+    elif style == "vented_chassis":
+        # Base skirt rim + corner grip ribs over the post zones (never clash with openings)
+        collar = _rounded_box(ox + 2.0, oy + 2.0, cfg.floor_mm, cfg, corner_r + 1.0).translate(
+            (-1.0, -1.0, 0.0)
+        )
+        solid = solid.union(collar)
+        rib_h = max(4.0, total_z - cfg.floor_mm - 2.0)
+        for px, _py, _post in _post_positions(layout):
+            for y_pos in (-0.8, oy - 0.2):
+                rib = cq.Workplane("XY", origin=(px - 1.0, y_pos, cfg.floor_mm)).box(
+                    2.0, 1.0, rib_h, centered=(False, False, False)
+                )
+                solid = solid.union(rib)
+
+    return solid
+
+
 def build_base(layout: EnclosureLayout) -> cq.Workplane:
     """Floor + four walls + corner posts + bosses, open on top."""
     cfg = layout.config
+    corner_r = _corner_radius(layout)
     total_z = cfg.floor_mm + layout.inner_z_mm
 
-    solid = _rounded_box(layout.outer_x_mm, layout.outer_y_mm, total_z, cfg)
+    solid = _rounded_box(layout.outer_x_mm, layout.outer_y_mm, total_z, cfg, corner_r)
     cavity = cq.Workplane("XY", origin=(cfg.wall_mm, cfg.wall_mm, cfg.floor_mm)).box(
         layout.inner_x_mm,
         layout.inner_y_mm,
@@ -301,6 +378,8 @@ def build_base(layout: EnclosureLayout) -> cq.Workplane:
         centered=(False, False, False),
     )
     solid = solid.cut(cavity)
+
+    solid = _style_base_features(solid, layout, total_z, corner_r)
 
     for o in layout.openings:
         if o.face == "lid":
@@ -340,10 +419,59 @@ def build_base(layout: EnclosureLayout) -> cq.Workplane:
     return solid
 
 
+def _build_lid_plate(layout: EnclosureLayout, corner_r: float) -> tuple[cq.Workplane, float]:
+    """Create the top lid plate tailored to ``layout.enclosure_style`` and return (solid, top_z)."""
+    cfg = layout.config
+    ox, oy = layout.outer_x_mm, layout.outer_y_mm
+    style = layout.enclosure_style
+
+    if style == "desk_console":
+        wedge_h = min(8.0, max(4.5, oy * 0.14))
+        top_z = cfg.lid_mm + wedge_h
+        plate = _rounded_box(ox, oy, top_z, cfg, corner_r)
+        # Slice a clean diagonal wedge rising from front (-y) to rear (+y)
+        slope_cut = (
+            cq.Workplane("YZ", origin=(-1.0, 0.0, 0.0))
+            .moveTo(-1.0, cfg.lid_mm + 0.6)
+            .lineTo(oy + 1.0, top_z + 0.1)
+            .lineTo(oy + 1.0, top_z + 10.0)
+            .lineTo(-1.0, top_z + 10.0)
+            .close()
+            .extrude(ox + 2.0)
+        )
+        plate = plate.cut(slope_cut)
+        return plate, top_z
+
+    plate = _rounded_box(ox, oy, cfg.lid_mm, cfg, corner_r)
+    if style == "compact_pod":
+        plate = plate.faces(">Z").edges().fillet(min(0.9, cfg.lid_mm * 0.35))
+    elif style in ("wall_mount", "vented_chassis"):
+        plate = plate.faces(">Z").edges().chamfer(min(0.8, cfg.lid_mm * 0.32))
+
+    if style == "vented_chassis":
+        # Add stylized top cooling ribs clear of lid openings and corner screw posts
+        lid_ops = [o for o in layout.openings if o.face == "lid"]
+        rib_w = max(8.0, ox - 2.0 * (cfg.wall_mm + cfg.post_keepout_mm + 4.0))
+        cx = ox / 2.0
+        for dy in (-6.0, 0.0, 6.0):
+            cy_outer = oy / 2.0 + dy
+            cy_inner = cy_outer - cfg.wall_mm
+            clashes = any(abs(cy_inner - o.cy_mm) < (o.height_mm / 2.0 + 3.0) for o in lid_ops)
+            if not clashes and oy > 24.0:
+                rib = cq.Workplane("XY", origin=(cx - rib_w / 2.0, cy_outer - 1.0, cfg.lid_mm)).box(
+                    rib_w, 2.0, 0.9, centered=(False, False, False)
+                )
+                plate = plate.union(rib)
+        return plate, cfg.lid_mm + 0.9
+
+    return plate, cfg.lid_mm
+
+
 def build_lid(layout: EnclosureLayout) -> cq.Workplane:
     """Plate + alignment lip + standoff bosses, built in the lid frame."""
     cfg = layout.config
-    solid = _rounded_box(layout.outer_x_mm, layout.outer_y_mm, cfg.lid_mm, cfg)
+    corner_r = _corner_radius(layout)
+    solid, lid_top_z = _build_lid_plate(layout, corner_r)
 
     # alignment lip: ring just inside the cavity, corners trimmed clear of the
     # corner posts so the lip seats without fouling them
@@ -385,9 +513,9 @@ def build_lid(layout: EnclosureLayout) -> cq.Workplane:
         if o.face != "lid":
             continue
         if o.kind == "vent":
-            solid = _cut_vent(solid, o, cfg, layout)
+            solid = _cut_vent(solid, o, cfg, layout, lid_top_z=lid_top_z)
         else:
-            solid = _cut_opening(solid, o, cfg, layout)
+            solid = _cut_opening(solid, o, cfg, layout, lid_top_z=lid_top_z)
 
     lid_holes = [h for h in _all_holes(layout) if h.face == "lid"]
     solid = _lid_bosses(solid, lid_holes, cfg)
@@ -399,7 +527,7 @@ def build_lid(layout: EnclosureLayout) -> cq.Workplane:
         hole = (
             cq.Workplane("XY", origin=(px, py, -cfg.lid_lip_mm - 2.0 * _BORE_OVER))
             .circle(cfg.lid_screw_hole_mm / 2.0)
-            .extrude(cfg.lid_lip_mm + cfg.lid_mm + 4.0 * _BORE_OVER)
+            .extrude(cfg.lid_lip_mm + lid_top_z + 4.0 * _BORE_OVER)
         )
         solid = solid.cut(hole)
     return solid

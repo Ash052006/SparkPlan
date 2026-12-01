@@ -153,6 +153,7 @@ def _write_report(result: GeometryResult, out_dir: Path) -> None:
     if result.layout is not None:
         lay = result.layout
         report["layout"] = {
+            "enclosure_style": lay.enclosure_style,
             "inner_mm": [lay.inner_x_mm, lay.inner_y_mm, lay.inner_z_mm],
             "outer_mm": [lay.outer_x_mm, lay.outer_y_mm, lay.outer_z_mm],
             "base_stack_mm": lay.base_stack_mm,

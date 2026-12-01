@@ -31,6 +31,7 @@ ARTIFACT_PATHS: Final[dict[str, str]] = {
     "base_stl": "base.stl",
     "lid_stl": "lid.stl",
     "assembled_stl": "assembled.stl",
+    "geometry_report": "geometry_report.json",
     "sketch": "sketch/sketch.ino",
     "firmware_bin": "firmware.bin",
     "firmware_elf": "firmware.elf",

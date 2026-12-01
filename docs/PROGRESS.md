@@ -1712,3 +1712,28 @@ merged to `main` as `b047322`, and tagged `phase-8` before this branch started.
 
 
 
+## Phase 12 — Dynamic 3D Enclosure Form Factors & Pin-to-Pin Visual Wiring Diagrams (2026-12-01)
+
+**What was built**
+- **Parametric Enclosure Form Factors (`sparkplan/models/buildspec.py`, `sparkplan/planner/phase3/prompt.py`, `sparkplan/geometry/enclosure.py`, `sparkplan/geometry/layout.py`, `sparkplan/geometry/shell.py`, `sparkplan/geometry/generate.py`)**:
+  - Added `enclosure_style` (`auto`, `standard_box`, `desk_console`, `wall_mount`, `vented_chassis`, `compact_pod`) to `SupportedBuild` with deterministic auto-inference when `auto` is supplied.
+  - Built style-specific watertight CadQuery geometries: sloped desktop instrument console + stepped plinth (`desk_console`), external M3 screw-mounting ears (`wall_mount`), base collar + cooling ribs + chamfered lid (`vented_chassis`), and high-radius stadium/pill shell (`compact_pod`).
+  - Added `tests/geometry/phase4/test_enclosure_styles.py` (7 tests verifying watertightness, positive volume, distinct dimensions/volumes, and deterministic style inference).
+- **3D Enclosure X-Ray & Packed Internal Electronics (`sparkplan/pipeline/run_paths.py`, `api/canonical.py`, `web/src/StlViewer.tsx`, `web/src/App.tsx`, `web/src/api.ts`, `web/src/types/chat.ts`)**:
+  - Exposed `geometry_report.json` via `/runs/{run_id}/files/geometry_report.json`.
+  - Upgraded `StlViewer` with a build-plate scale grid, form-factor & outer-dimension pills, X-Ray shell transparency toggle, and 3D color-coded internal PCB/display/sensor mockups positioned at exact `layout.parts` coordinates (with lid-mounted parts lifting during Exploded view).
+- **Always-Available Pin-to-Pin Visual Wiring & Guide Diagrams (`web/src/components/WiringDiagram.tsx`, `web/src/components/Results.tsx`, `web/src/components/WokwiDiagramViewer.tsx`, `web/src/styles.css`)**:
+  - Created `WiringDiagram.tsx` rendering distinct hardware SVG footprints (ESP-WROOM-32 module with gold header pads, OLED/LCD viewports, DHT22 grille, HC-SR04 twin transducers, NeoPixel ring, buzzer, LED, resistor, servo, relay, soil probe) connected via orthogonal Manhattan wires routed pad-to-pad with interactive net hover inspection.
+  - Integrated `WiringDiagram` into `WiringPanel` (available on every build regardless of compiler/simulator availability) and replaced raw `mermaid` code blocks in `GuidePanel` with the interactive visual diagram.
+  - Upgraded `WokwiDiagramViewer.tsx` to distribute wires across facing component perimeter pin anchors rather than stacking on component centers.
+
+**Verification performed**
+- `make lint`: ruff and black clean (150 files checked).
+- `make test`: **606 passed, 1 skipped, 2 warnings in 222.58s (0:03:42)**.
+- `npm --prefix web run typecheck`: clean (`tsc --noEmit`).
+- `npm --prefix web run build`: Built production bundle in 975ms.
+- `npm --prefix web run test:e2e`: **5 passed in 6.0s** (including Desk Console pill, dimensions badge, X-Ray mode, pin-to-pin SVG wiring diagram, and 390px mobile width checks).
+
+**UNVERIFIED**
+- Physical 3D-printed fit checks for the newly added `desk_console`, `wall_mount`, `vented_chassis`, and `compact_pod` shells (software mesh watertightness and positive volume verified via `trimesh`).
+- Live cloud Render instance compilation on >512 MB tier (container still constrained by Render Free 512 MB RAM ceiling).
