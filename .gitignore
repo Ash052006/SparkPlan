@@ -26,6 +26,9 @@ bin/
 # Env
 .env
 
+# Public demo runtime state (PIDs, tunnel logs, generated URLs)
+.public-demo/
+
 # Playwright
 web/test-results/
 web/playwright-report/

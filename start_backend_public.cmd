@@ -1,0 +1,4 @@
+@echo off
+setlocal
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\start_backend_public.ps1" %*
+exit /b %ERRORLEVEL%

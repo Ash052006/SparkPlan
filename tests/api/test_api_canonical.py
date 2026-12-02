@@ -123,6 +123,7 @@ def client_for(
     manager: RunJobManager | None = None,
     limiter: RateLimiter | None = None,
     cors_origins: list[str] | None = None,
+    cors_origin_regex: str | None = None,
 ) -> TestClient:
     selected_runner = runner or (lambda *args, **kwargs: make_result())
     app = create_app(
@@ -133,6 +134,7 @@ def client_for(
         job_manager=manager,
         rate_limiter=limiter or RateLimiter(limit=1000, window_s=60),
         cors_origins=cors_origins,
+        cors_origin_regex=cors_origin_regex,
     )
     return TestClient(app)
 
@@ -262,6 +264,33 @@ def test_per_ip_rate_limit_returns_retry_after(tmp_path: Path) -> None:
     assert second.headers["retry-after"] == "60"
 
 
+def test_rate_limit_uses_cloudflare_client_ip(tmp_path: Path) -> None:
+    executor = DeferredExecutor()
+    manager = RunJobManager(executor=executor)
+    limiter = RateLimiter(limit=1, window_s=60, clock=lambda: 0.0)
+    client = client_for(tmp_path, manager=manager, limiter=limiter)
+
+    first = client.post(
+        "/plan",
+        json={"idea": "a desk plant monitor"},
+        headers={"CF-Connecting-IP": "203.0.113.7"},
+    )
+    repeated = client.post(
+        "/plan",
+        json={"idea": "a desk plant monitor"},
+        headers={"CF-Connecting-IP": "203.0.113.7"},
+    )
+    other = client.post(
+        "/plan",
+        json={"idea": "a desk plant monitor"},
+        headers={"CF-Connecting-IP": "198.51.100.9"},
+    )
+
+    assert first.status_code == 202
+    assert repeated.status_code == 429
+    assert other.status_code == 202
+
+
 def test_missing_llm_is_a_safe_503(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -389,6 +418,20 @@ def test_cors_allows_configured_vite_origin(tmp_path: Path) -> None:
     blocked = client.get("/health", headers={"Origin": "http://evil.example"})
 
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert "access-control-allow-origin" not in blocked.headers
+
+
+def test_cors_allows_configured_origin_regex(tmp_path: Path) -> None:
+    client = client_for(
+        tmp_path,
+        cors_origins=[],
+        cors_origin_regex=r"https://sparkplan-[a-z0-9-]+\.vercel\.app",
+    )
+
+    response = client.get("/health", headers={"Origin": "https://sparkplan-abc123.vercel.app"})
+    blocked = client.get("/health", headers={"Origin": "https://evil.example"})
+
+    assert response.headers["access-control-allow-origin"] == "https://sparkplan-abc123.vercel.app"
     assert "access-control-allow-origin" not in blocked.headers
 
 

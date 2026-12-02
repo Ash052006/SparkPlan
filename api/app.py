@@ -78,6 +78,12 @@ def _cors_origins() -> list[str]:
     return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 
+def _cors_origin_regex() -> str | None:
+    """Optional regex for ephemeral frontend origins such as Vercel previews."""
+    raw = os.environ.get("SPARKPLAN_CORS_ORIGIN_REGEX", "").strip()
+    return raw or None
+
+
 def create_app(
     llm: LLMClient | None = None,
     catalog: Catalog | None = None,
@@ -89,6 +95,7 @@ def create_app(
     job_manager: RunJobManager | None = None,
     rate_limiter: RateLimiter | None = None,
     cors_origins: list[str] | None = None,
+    cors_origin_regex: str | None = None,
 ) -> FastAPI:
     load_dotenv()
     app = FastAPI(title="SparkPlan", version="0.1.0")
@@ -100,10 +107,12 @@ def create_app(
     llm_holder: dict[str, LLMClient] = {"llm": llm} if llm is not None else {}
 
     origins = cors_origins if cors_origins is not None else _cors_origins()
-    if origins:
+    origin_regex = cors_origin_regex if cors_origin_regex is not None else _cors_origin_regex()
+    if origins or origin_regex:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=origins,
+            allow_origin_regex=origin_regex,
             allow_methods=["*"],
             allow_headers=["*"],
         )

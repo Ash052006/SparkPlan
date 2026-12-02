@@ -384,7 +384,7 @@ export async function waitForRun(
   // Attempt SSE streaming first if EventSource is available in this environment
   if (typeof EventSource !== "undefined" && !options.signal) {
     try {
-      const eventsUrl = `/runs/${encodeURIComponent(runId)}/events`;
+      const eventsUrl = apiUrl(`/runs/${encodeURIComponent(runId)}/events`);
       return await new Promise<RunResult>((resolve, reject) => {
         const es = new EventSource(eventsUrl);
         let completed = false;

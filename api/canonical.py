@@ -141,6 +141,25 @@ def _not_found(message: str = "unknown run id") -> HTTPException:
     return _error(404, "run_not_found", message)
 
 
+def _client_key(request: Request) -> str:
+    """Return a stable per-visitor key, including behind Cloudflare Tunnel.
+
+    The backend binds to loopback, so only the local ``cloudflared`` process can
+    reach it directly. Cloudflare overwrites ``CF-Connecting-IP`` at the edge and
+    the tunnel appends the client to ``X-Forwarded-For``; prefer those over the
+    socket address so one visitor cannot exhaust the shared 127.0.0.1 bucket.
+    """
+    connecting_ip = request.headers.get("cf-connecting-ip", "").strip()
+    if connecting_ip:
+        return connecting_ip
+    forwarded_for = request.headers.get("x-forwarded-for", "")
+    if forwarded_for:
+        first = forwarded_for.split(",", 1)[0].strip()
+        if first:
+            return first
+    return request.client.host if request.client else "unknown"
+
+
 def _load_persisted(run_id: str, runs_root: str | Path | None) -> tuple[RunResult, RunPaths]:
     try:
         paths = RunPaths(run_id, runs_root)
@@ -379,7 +398,7 @@ def create_root_router(
         request: PlanRequest, http_request: Request, response: Response
     ) -> dict[str, str]:
         def operation() -> dict[str, str]:
-            client_host = http_request.client.host if http_request.client else "unknown"
+            client_host = _client_key(http_request)
             retry_after = limiter.check(client_host)
             if retry_after is not None:
                 raise _error(
@@ -420,7 +439,7 @@ def create_root_router(
         request: ModifyPlanRequest, http_request: Request, response: Response
     ) -> dict[str, str]:
         def operation() -> dict[str, str]:
-            client_host = http_request.client.host if http_request.client else "unknown"
+            client_host = _client_key(http_request)
             retry_after = limiter.check(client_host)
             if retry_after is not None:
                 raise _error(
