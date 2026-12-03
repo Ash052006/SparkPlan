@@ -139,7 +139,8 @@ The script:
 
 1. reuses a healthy backend already listening on port 8001;
 2. otherwise starts uvicorn with proxy-header support;
-3. reuses a live tunnel recorded in `.public-demo/state.json`;
+3. reuses a tunnel recorded in `.public-demo/state.json` only if its public
+   `/health` still answers; a dead Quick Tunnel is replaced automatically;
 4. otherwise starts a Cloudflare Quick Tunnel;
 5. waits for local and public `/health`;
 6. writes `.public-demo/state.json` and `.public-demo/public_url.txt`;
@@ -147,6 +148,36 @@ The script:
    `VITE_API_BASE_URL` value.
 
 Run it twice safely: it does not create duplicate backends or tunnels.
+
+### One command that also updates and redeploys Vercel
+
+```powershell
+.\go_live.cmd
+```
+
+This is the full "make it live" command. It:
+
+1. runs the startup script above (replacing a dead tunnel if needed);
+2. sets `VITE_API_BASE_URL` in Vercel for Production and Preview;
+3. redeploys the frontend to Vercel production;
+4. verifies the live JavaScript bundle contains the current tunnel URL.
+
+Prerequisites (one time):
+
+```powershell
+cd web
+npx --yes vercel@latest login
+npx --yes vercel@latest link --yes --scope ashes24x7 --project spark-plan
+```
+
+The link is stored in the git-ignored `.vercel/repo.json`; the CLI also writes
+`web/.env.local`, which is git-ignored. `go_live.cmd` never prints secrets.
+
+Backend and tunnel only, without touching Vercel:
+
+```powershell
+.\go_live.cmd -SkipDeploy
+```
 
 ## 6. Shutdown
 
@@ -265,6 +296,8 @@ when the demo ends.
 | `cloudflared was not found` | Binary missing or wrong path | Set `SPARKPLAN_CLOUDFLARED` or install to `D:\Tools\cloudflared` |
 | Port 8001 already in use, `/health` fails | Another process holds the port | Inspect with `Get-NetTCPConnection -LocalPort 8001`; do not kill blindly |
 | Public URL does not resolve | Local DNS cache/propagation | Retry after a few seconds; `Resolve-DnsName <host> -Server 1.1.1.1` |
+| Public URL stops resolving while the tunnel process is alive | Cloudflare revoked the Quick Tunnel (`Tunnel not found`) | Run `.\go_live.cmd`; it replaces the tunnel and redeploys Vercel |
+| Submitting a prompt returns `HTTP 405` | Frontend is posting to its own Vercel origin, not the tunnel | Run `.\go_live.cmd`; it sets `VITE_API_BASE_URL` and redeploys |
 | Browser shows a CORS error | Origin missing from config | Add it to `SPARKPLAN_CORS_ORIGINS` and restart the backend |
 | Frontend calls Vercel instead of the tunnel | `VITE_API_BASE_URL` missing at build time | Set it in Vercel and redeploy |
 | `429 rate_limited` | More than 10 plans/minute from one IP | Wait for `Retry-After`, or raise `SPARKPLAN_RATE_LIMIT` |
@@ -280,14 +313,14 @@ Logs:
 
 ## 12. Verification performed
 
-Date: 2026-12-02, on the Windows host itself.
+Date: 2026-12-02 and 2026-12-03, on the Windows host itself.
 
 | Check | Result |
 |---|---|
 | cloudflared installed and runs | PASS (`2026.11.2`) |
 | Local `/health` | PASS |
 | Backend listens on loopback only | PASS (`127.0.0.1:8001`) |
-| Public HTTPS `/health` | PASS (HTTP 200, ~108 ms) |
+| Public HTTPS `/health` | PASS (HTTP 200) |
 | Public `/catalog` | PASS (HTTP 200) |
 | CORS preflight for the production Vercel origin | PASS (`https://spark-plan-one.vercel.app`) |
 | CORS preflight for a Vercel preview origin (regex) | PASS |
@@ -296,8 +329,10 @@ Date: 2026-12-02, on the Windows host itself.
 | Public SSE `/runs/{id}/events` | PASS (`event: update`, `event: complete`) |
 | Public artifact download `/runs/{id}/files/spec.json` | PASS (HTTP 200) |
 | Public bundle `/runs/{id}/bundle.zip` | PASS (HTTP 200, ~5.1 MB) |
-| Full `POST /plan` through the tunnel | PASS (`status=ok`, 7 stages passed) |
-| Simulation stage | `unverified`: soil-moisture part has no Wokwi model |
+| Full `POST /plan` through the tunnel | PASS (`status=ok`, all stages passed) |
+| Vercel live bundle contains the current tunnel URL | PASS |
+| Dead Quick Tunnel detected and replaced | PASS |
+| `go_live.cmd` end to end (start, env, deploy, verify) | PASS |
 | Stop script removes public access | PASS (public and local unreachable) |
 | Stop script leaves PostgreSQL running | PASS |
 | Restart produces a new URL and stays healthy | PASS |

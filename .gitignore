@@ -36,3 +36,5 @@ web/blob-report/
 web/.playwright/
 test-results/
 .DS_Store
+.vercel
+web/.env.local

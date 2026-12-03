@@ -179,16 +179,43 @@ if ($previous -and $previous.tunnel -and $previous.tunnel.pid) {
         $previousTunnelCommand -match "cloudflared" -and
         $previousTunnelCommand -match "tunnel"
     ) {
-        $tunnelPid = $previousTunnelPid
-        $publicUrl = [string]$previous.tunnel.url
-        $tunnelStartedByScript = $true
-        Write-Step "Reusing Cloudflare tunnel (PID $tunnelPid) at $publicUrl"
+        # A live process is not enough: Quick Tunnel DNS can be revoked by
+        # Cloudflare while the process keeps retrying "Tunnel not found".
+        $candidateUrl = [string]$previous.tunnel.url
+        if ($candidateUrl -and (Test-Health -BaseUrl $candidateUrl)) {
+            $tunnelPid = $previousTunnelPid
+            $publicUrl = $candidateUrl
+            $tunnelStartedByScript = $true
+            Write-Step "Reusing Cloudflare tunnel (PID $tunnelPid) at $publicUrl"
+        } else {
+            Write-Step "Recorded tunnel (PID $previousTunnelPid) is not reachable; replacing it."
+            Stop-Process -Id $previousTunnelPid -Force -ErrorAction SilentlyContinue
+            $exitDeadline = (Get-Date).AddSeconds(10)
+            while (
+                (Get-Process -Id $previousTunnelPid -ErrorAction SilentlyContinue) -and
+                (Get-Date) -lt $exitDeadline
+            ) {
+                Start-Sleep -Milliseconds 200
+            }
+        }
     }
 }
 
 if (-not $tunnelPid) {
     if (Test-Path $TunnelLog) {
-        Remove-Item $TunnelLog -Force
+        $removed = $false
+        for ($attempt = 0; $attempt -lt 20; $attempt++) {
+            try {
+                Remove-Item $TunnelLog -Force -ErrorAction Stop
+                $removed = $true
+                break
+            } catch {
+                Start-Sleep -Milliseconds 250
+            }
+        }
+        if (-not $removed) {
+            $TunnelLog = Join-Path $StateDir ("tunnel-{0}.log" -f (Get-Date -Format "yyyyMMdd-HHmmss"))
+        }
     }
 
     Write-Step "Starting Cloudflare Quick Tunnel ..."
